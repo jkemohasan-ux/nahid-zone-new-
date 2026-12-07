@@ -1,0 +1,402 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Verified store owner admin marker document.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["OWNER"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "email", "role", "createdAt"]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Public store configuration and Master Control Panel settings.",
+      "type": "object",
+      "properties": {
+        "storeNameBn": { "type": "string" },
+        "storeNameEn": { "type": "string" },
+        "taglineBn": { "type": "string" },
+        "taglineEn": { "type": "string" },
+        "supportPhone": { "type": "string" },
+        "supportEmail": { "type": "string" },
+        "themePreset": { "type": "string", "enum": ["CORAL", "EMERALD", "INDIGO", "CRIMSON", "GOLD"] },
+        "themeMode": { "type": "string", "enum": ["SYSTEM", "LIGHT", "DARK"] },
+        "defaultLanguage": { "type": "string", "enum": ["BN", "EN"] },
+        "maintenanceMode": { "type": "boolean" },
+        "maintenanceMessageBn": { "type": "string" },
+        "showBanners": { "type": "boolean" },
+        "showCategories": { "type": "boolean" },
+        "showFlashDeals": { "type": "boolean" },
+        "showFeaturedProducts": { "type": "boolean" },
+        "showTrustStrip": { "type": "boolean" },
+        "codEnabled": { "type": "boolean" },
+        "mfsEnabled": { "type": "boolean" },
+        "couponsEnabled": { "type": "boolean" },
+        "wishlistEnabled": { "type": "boolean" },
+        "guestBrowsingEnabled": { "type": "boolean" },
+        "bkashNumber": { "type": "string" },
+        "nagadNumber": { "type": "string" },
+        "rocketNumber": { "type": "string" },
+        "mfsInstructionsBn": { "type": "string" },
+        "dhakaDeliveryCharge": { "type": "integer" },
+        "outsideDhakaDeliveryCharge": { "type": "integer" },
+        "freeDeliveryThreshold": { "type": "integer" },
+        "estimatedDeliveryDays": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": [
+        "storeNameBn",
+        "storeNameEn",
+        "themePreset",
+        "themeMode",
+        "defaultLanguage",
+        "maintenanceMode",
+        "showBanners",
+        "showCategories",
+        "showFlashDeals",
+        "showFeaturedProducts",
+        "codEnabled",
+        "mfsEnabled",
+        "dhakaDeliveryCharge",
+        "outsideDhakaDeliveryCharge",
+        "freeDeliveryThreshold",
+        "updatedAt"
+      ]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Product category shown on storefront and filters.",
+      "type": "object",
+      "properties": {
+        "nameBn": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameBn", "nameEn", "iconKey", "sortOrder", "active", "createdAt", "updatedAt"]
+    },
+    "Banner": {
+      "title": "Banner",
+      "description": "Promotional carousel banner on home screen.",
+      "type": "object",
+      "properties": {
+        "titleBn": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "subtitleBn": { "type": "string" },
+        "subtitleEn": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "presetDrawable": { "type": "string" },
+        "ctaTextBn": { "type": "string" },
+        "targetCategoryId": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleBn", "titleEn", "subtitleBn", "ctaTextBn", "sortOrder", "active", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Single-vendor store product managed exclusively by store owner.",
+      "type": "object",
+      "properties": {
+        "titleBn": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "descriptionBn": { "type": "string" },
+        "descriptionEn": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "categoryNameBn": { "type": "string" },
+        "price": { "type": "number" },
+        "originalPrice": { "type": "number" },
+        "stock": { "type": "integer" },
+        "imageUrl": { "type": "string" },
+        "presetDrawable": { "type": "string" },
+        "featured": { "type": "boolean" },
+        "flashDeal": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "rating": { "type": "number" },
+        "soldCount": { "type": "integer" },
+        "tags": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "titleBn",
+        "titleEn",
+        "descriptionBn",
+        "categoryId",
+        "categoryNameBn",
+        "price",
+        "originalPrice",
+        "stock",
+        "featured",
+        "flashDeal",
+        "active",
+        "rating",
+        "soldCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Discount coupon code validated by customers at checkout.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "discountType": { "type": "string", "enum": ["PERCENT", "FIXED"] },
+        "discountValue": { "type": "number" },
+        "minOrderAmount": { "type": "number" },
+        "maxDiscount": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "titleBn", "discountType", "discountValue", "minOrderAmount", "maxDiscount", "active", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Broadcast store announcement visible in customer notification center.",
+      "type": "object",
+      "properties": {
+        "titleBn": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "bodyBn": { "type": "string" },
+        "bodyEn": { "type": "string" },
+        "type": { "type": "string", "enum": ["PROMO", "INFO", "DELIVERY"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleBn", "bodyBn", "type", "active", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Customer profile authenticated via Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "phone": { "type": "string" },
+        "preferredLanguage": { "type": "string", "enum": ["BN", "EN"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "email", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "Address": {
+      "title": "Address",
+      "description": "Saved Bangladesh delivery address for a customer.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "label": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "phone": { "type": "string" },
+        "addressType": { "type": "string", "enum": ["CITY_CORPORATION", "MUNICIPALITY", "RURAL_UNION"] },
+        "divisionBn": { "type": "string" },
+        "divisionEn": { "type": "string" },
+        "districtBn": { "type": "string" },
+        "districtEn": { "type": "string" },
+        "upazilaBn": { "type": "string" },
+        "upazilaEn": { "type": "string" },
+        "cityCorpOrPourashavaBn": { "type": "string" },
+        "cityCorpOrPourashavaEn": { "type": "string" },
+        "unionBn": { "type": "string" },
+        "unionEn": { "type": "string" },
+        "wardBn": { "type": "string" },
+        "wardEn": { "type": "string" },
+        "streetOrVillage": { "type": "string" },
+        "landmark": { "type": "string" },
+        "postalCode": { "type": "string" },
+        "insideDhaka": { "type": "boolean" },
+        "defaultAddress": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "label",
+        "recipientName",
+        "phone",
+        "addressType",
+        "divisionBn",
+        "divisionEn",
+        "districtBn",
+        "districtEn",
+        "upazilaBn",
+        "upazilaEn",
+        "wardBn",
+        "streetOrVillage",
+        "insideDhaka",
+        "defaultAddress",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CartItem": {
+      "title": "CartItem",
+      "description": "Shopping cart item scoped under user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "productId": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "price": { "type": "number" },
+        "imageUrl": { "type": "string" },
+        "presetDrawable": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "productId", "titleBn", "titleEn", "price", "quantity", "createdAt", "updatedAt"]
+    },
+    "WishlistItem": {
+      "title": "WishlistItem",
+      "description": "Wishlist product item scoped under user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "productId": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "price": { "type": "number" },
+        "originalPrice": { "type": "number" },
+        "imageUrl": { "type": "string" },
+        "presetDrawable": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "productId", "titleBn", "titleEn", "price", "originalPrice", "createdAt"]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "Customer-specific order or payment notification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "bodyBn": { "type": "string" },
+        "bodyEn": { "type": "string" },
+        "type": { "type": "string", "enum": ["ORDER", "PAYMENT", "PROMO"] },
+        "orderId": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "titleBn", "bodyBn", "type", "read", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order with COD or Manual MFS payment and tracking status.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string" },
+        "userId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerEmail": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "items": { "type": "array" },
+        "address": { "type": "object" },
+        "subtotal": { "type": "number" },
+        "deliveryCharge": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "couponCode": { "type": "string" },
+        "totalAmount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["COD", "BKASH", "NAGAD", "ROCKET"] },
+        "paymentStatus": { "type": "string", "enum": ["UNPAID", "PENDING_VERIFICATION", "VERIFIED", "PAID", "REJECTED"] },
+        "mfsSenderNumber": { "type": "string" },
+        "mfsTrxId": { "type": "string" },
+        "orderStatus": { "type": "string", "enum": ["PENDING", "CONFIRMED", "PACKED", "SHIPPED", "DELIVERED", "CANCELLED"] },
+        "notes": { "type": "string" },
+        "adminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderNumber",
+        "userId",
+        "customerName",
+        "customerEmail",
+        "customerPhone",
+        "items",
+        "address",
+        "subtotal",
+        "deliveryCharge",
+        "discountAmount",
+        "totalAmount",
+        "paymentMethod",
+        "paymentStatus",
+        "orderStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Store owner admin registry."
+    },
+    "/store_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Public storefront configuration and Master Control Panel settings."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Store product categories."
+    },
+    "/banners/{bannerId}": {
+      "schema": { "$ref": "#/entities/Banner" },
+      "description": "Promotional banners displayed on the home screen."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Store catalog products."
+    },
+    "/coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/Coupon" },
+      "description": "Checkout discount coupons."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Broadcast store announcements."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated customer profile."
+    },
+    "/users/{userId}/addresses/{addressId}": {
+      "schema": { "$ref": "#/entities/Address" },
+      "description": "Customer saved Bangladesh delivery addresses."
+    },
+    "/users/{userId}/cart/{productId}": {
+      "schema": { "$ref": "#/entities/CartItem" },
+      "description": "Customer shopping cart items."
+    },
+    "/users/{userId}/wishlist/{productId}": {
+      "schema": { "$ref": "#/entities/WishlistItem" },
+      "description": "Customer saved wishlist products."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "Customer personal order and payment notifications."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders managed by the store owner."
+    }
+  }
+}

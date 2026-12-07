@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">NAHID Zone</string>
+    <string name="app_name_bn">নাহিদ জোন</string>
+    <string name="cd_search">পণ্য খুঁজুন</string>
+    <string name="cd_cart">শপিং কার্ট</string>
+    <string name="cd_notifications">নোটিফিকেশন</string>
+    <string name="cd_wishlist">উইশলিস্ট</string>
+    <string name="cd_back">ফিরে যান</string>
+    <string name="cd_product_image">পণ্যের ছবি</string>
+    <string name="cd_banner_image">প্রমোশনাল ব্যানার</string>
+    <string name="cd_user_avatar">প্রোফাইল ছবি</string>
+    <string name="sign_in_google">Google দিয়ে সাইন ইন করুন</string>
+    <string name="sign_in_subtitle">অর্ডার, উইশলিস্ট ও ঠিকানা সংরক্ষণ করতে আপনার Google অ্যাকাউন্ট দিয়ে সাইন ইন করুন</string>
+</resources>
