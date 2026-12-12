@@ -2,22 +2,30 @@ package com.example.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.firebase.toUserFriendlyErrorMessage
 import com.example.data.firebase.unwrapFirestoreError
 import com.example.data.local.LanguagePreferences
+import com.example.data.network.NetworkMonitor
 import com.example.data.repository.StoreCatalogRepository
 import com.example.domain.model.Announcement
 import com.example.domain.model.AppLanguage
 import com.example.domain.model.Banner
 import com.example.domain.model.Category
+import com.example.domain.model.HelpArticle
+import com.example.domain.model.PolicyKey
 import com.example.domain.model.Product
+import com.example.domain.model.StoreContentDefaults
+import com.example.domain.model.StorePolicyDoc
 import com.example.domain.model.StoreSettings
 import com.example.domain.model.UiState
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -35,43 +43,107 @@ data class GuestCartEntry(
     val quantity: Long
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class StorefrontViewModel(
     private val catalogRepository: StoreCatalogRepository,
-    private val languagePreferences: LanguagePreferences
+    private val languagePreferences: LanguagePreferences,
+    networkMonitor: NetworkMonitor
 ) : ViewModel() {
 
-    val storeSettings: StateFlow<StoreSettings> = catalogRepository.observeStoreSettings()
-        .catch { emit(StoreSettings()) }
+    private val retryTrigger = MutableStateFlow(0)
+
+    val isOnline: StateFlow<Boolean> = networkMonitor.isOnlineFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), networkMonitor.isCurrentlyOnline())
+
+    private val _settingsError = MutableStateFlow<String?>(null)
+    val settingsError: StateFlow<String?> = _settingsError.asStateFlow()
+
+    val storeSettings: StateFlow<StoreSettings> = retryTrigger
+        .flatMapLatest {
+            catalogRepository.observeStoreSettings()
+                .map {
+                    _settingsError.value = null
+                    it
+                }
+                .catch { error ->
+                    val root = unwrapFirestoreError(error)
+                    _settingsError.value = toUserFriendlyErrorMessage(root)
+                    emit(StoreSettings())
+                }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), StoreSettings())
 
-    val categoriesState: StateFlow<UiState<List<Category>>> = catalogRepository.observeCategories()
-        .map<List<Category>, UiState<List<Category>>> { UiState.Success(it.filter { cat -> cat.active }) }
-        .catch { error ->
-            val root = unwrapFirestoreError(error)
-            emit(UiState.Error(root.message ?: "ক্যাটাগরি লোড করা যায়নি"))
+    val categoriesState: StateFlow<UiState<List<Category>>> = retryTrigger
+        .flatMapLatest {
+            catalogRepository.observeCategories()
+                .map<List<Category>, UiState<List<Category>>> { UiState.Success(it.filter { cat -> cat.active }) }
+                .catch { error ->
+                    val root = unwrapFirestoreError(error)
+                    emit(UiState.Error(toUserFriendlyErrorMessage(root)))
+                }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
-    val bannersState: StateFlow<UiState<List<Banner>>> = catalogRepository.observeBanners()
-        .map<List<Banner>, UiState<List<Banner>>> { UiState.Success(it.filter { b -> b.active }) }
-        .catch { error ->
-            val root = unwrapFirestoreError(error)
-            emit(UiState.Error(root.message ?: "ব্যানার লোড করা যায়নি"))
+    val bannersState: StateFlow<UiState<List<Banner>>> = retryTrigger
+        .flatMapLatest {
+            catalogRepository.observeBanners()
+                .map<List<Banner>, UiState<List<Banner>>> { UiState.Success(it.filter { b -> b.active }) }
+                .catch { error ->
+                    val root = unwrapFirestoreError(error)
+                    emit(UiState.Error(toUserFriendlyErrorMessage(root)))
+                }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
-    val productsState: StateFlow<UiState<List<Product>>> = catalogRepository.observeProducts()
-        .map<List<Product>, UiState<List<Product>>> { UiState.Success(it.filter { p -> p.active }) }
-        .catch { error ->
-            val root = unwrapFirestoreError(error)
-            emit(UiState.Error(root.message ?: "পণ্য লোড করা যায়নি"))
+    val productsState: StateFlow<UiState<List<Product>>> = retryTrigger
+        .flatMapLatest {
+            catalogRepository.observeProducts()
+                .map<List<Product>, UiState<List<Product>>> { UiState.Success(it.filter { p -> p.active }) }
+                .catch { error ->
+                    val root = unwrapFirestoreError(error)
+                    emit(UiState.Error(toUserFriendlyErrorMessage(root)))
+                }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
-    val announcementsState: StateFlow<List<Announcement>> = catalogRepository.observeAnnouncements()
-        .map { list -> list.filter { it.active } }
-        .catch { emit(emptyList()) }
+    val announcementsState: StateFlow<List<Announcement>> = retryTrigger
+        .flatMapLatest {
+            catalogRepository.observeAnnouncements()
+                .map { list -> list.filter { it.active } }
+                .catch { emit(emptyList()) }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val helpArticlesState: StateFlow<List<HelpArticle>> = retryTrigger
+        .flatMapLatest {
+            catalogRepository.observeHelpArticles()
+                .map { remote ->
+                    val activeRemote = remote.filter { it.active }
+                    if (activeRemote.isNotEmpty()) activeRemote else StoreContentDefaults.defaultHelpArticles()
+                }
+                .catch { emit(StoreContentDefaults.defaultHelpArticles()) }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), StoreContentDefaults.defaultHelpArticles())
+
+    val policiesState: StateFlow<List<StorePolicyDoc>> = combine(
+        retryTrigger.flatMapLatest {
+            catalogRepository.observePolicies()
+                .catch { emit(emptyList()) }
+        },
+        storeSettings
+    ) { remote, settings ->
+        val defaultList = StoreContentDefaults.defaultPolicies()
+        val byKey = remote.associateBy { it.policyKey }
+        defaultList.map { def ->
+            byKey[def.policyKey] ?: def
+        }.filter { doc ->
+            doc.active && (doc.policyKey != PolicyKey.EMI_POLICY.name || settings.emiSupported)
+        }.sortedBy { it.sortOrder }
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000L),
+        StoreContentDefaults.defaultPolicies().filter { it.policyKey != PolicyKey.EMI_POLICY.name }
+    )
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -123,6 +195,11 @@ class StorefrontViewModel(
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    fun retryLoading() {
+        _settingsError.value = null
+        retryTrigger.value += 1
+    }
 
     fun setSearchQuery(query: String) {
         _searchQuery.value = query

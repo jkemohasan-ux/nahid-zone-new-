@@ -70,6 +70,8 @@ fun CheckoutScreen(
     appliedCoupon: Coupon?,
     isSubmitting: Boolean,
     language: AppLanguage,
+    defaultCustomerName: String = "",
+    defaultCustomerPhone: String = "",
     onBack: () -> Unit,
     onAddAddress: () -> Unit,
     onApplyCoupon: (String, Double) -> Unit,
@@ -82,7 +84,9 @@ fun CheckoutScreen(
         paymentMethod: PaymentMethod,
         mfsSender: String?,
         mfsTrxId: String?,
-        notes: String?
+        notes: String?,
+        customerName: String,
+        customerPhone: String
     ) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -96,15 +100,34 @@ fun CheckoutScreen(
     }
     val selectedAddress = addresses.firstOrNull { it.id == selectedAddressId } ?: addresses.firstOrNull()
 
+    var customerName by remember(selectedAddress?.id, defaultCustomerName) {
+        mutableStateOf(
+            selectedAddress?.recipientName?.ifBlank { defaultCustomerName }
+                ?: defaultCustomerName
+        )
+    }
+    var customerPhone by remember(selectedAddress?.id, defaultCustomerPhone) {
+        mutableStateOf(
+            selectedAddress?.phone?.ifBlank { defaultCustomerPhone }
+                ?: defaultCustomerPhone
+        )
+    }
+
     val availablePaymentMethods = remember(storeSettings) {
         buildList {
             if (storeSettings.codEnabled) add(PaymentMethod.COD)
             if (storeSettings.mfsEnabled) {
+                if (storeSettings.bkashNumber.isNotBlank()) add(PaymentMethod.BKASH)
+                if (storeSettings.nagadNumber.isNotBlank()) add(PaymentMethod.NAGAD)
+                if (storeSettings.rocketNumber.isNotBlank()) add(PaymentMethod.ROCKET)
+            }
+            if (isEmpty() && storeSettings.mfsEnabled) {
                 add(PaymentMethod.BKASH)
                 add(PaymentMethod.NAGAD)
                 add(PaymentMethod.ROCKET)
+            } else if (isEmpty()) {
+                add(PaymentMethod.COD)
             }
-            if (isEmpty()) add(PaymentMethod.COD)
         }
     }
 
@@ -117,17 +140,15 @@ fun CheckoutScreen(
     var orderNotes by remember { mutableStateOf("") }
     var errorBanner by remember { mutableStateOf<String?>(null) }
 
+    val selectedMfsMerchantNumber = when (selectedPayment) {
+        PaymentMethod.BKASH -> storeSettings.bkashNumber
+        PaymentMethod.NAGAD -> storeSettings.nagadNumber
+        PaymentMethod.ROCKET -> storeSettings.rocketNumber
+        PaymentMethod.COD -> ""
+    }
+
     val subtotal = items.sumOf { it.price * it.quantity }
-    val rawDelivery = when {
-        selectedAddress == null -> storeSettings.dhakaDeliveryCharge.toDouble()
-        selectedAddress.insideDhaka -> storeSettings.dhakaDeliveryCharge.toDouble()
-        else -> storeSettings.outsideDhakaDeliveryCharge.toDouble()
-    }
-    val deliveryCharge = if (storeSettings.freeDeliveryThreshold > 0 && subtotal >= storeSettings.freeDeliveryThreshold) {
-        0.0
-    } else {
-        rawDelivery
-    }
+    val deliveryCharge = storeSettings.resolveDeliveryCharge(selectedAddress, subtotal)
     val discountAmount = appliedCoupon?.calculateDiscount(subtotal) ?: 0.0
     val totalAmount = (subtotal + deliveryCharge - discountAmount).coerceAtLeast(1.0)
 
@@ -177,11 +198,18 @@ fun CheckoutScreen(
                     Button(
                         onClick = {
                             when {
-                                selectedAddress == null -> errorBanner = "ডেলিভারির জন্য একটি ঠিকানা যোগ করুন"
+                                customerName.trim().length < 2 ->
+                                    errorBanner = if (isBn) "গ্রাহকের সঠিক নাম লিখুন" else "Enter customer name"
+                                customerPhone.trim().length < 10 ->
+                                    errorBanner = if (isBn) "সঠিক মোবাইল নম্বর (01XXXXXXXXX) লিখুন" else "Enter valid mobile number"
+                                selectedAddress == null ->
+                                    errorBanner = if (isBn) "ডেলিভারির জন্য একটি ঠিকানা যোগ করুন" else "Add a delivery address"
+                                selectedPayment != PaymentMethod.COD && selectedMfsMerchantNumber.isBlank() ->
+                                    errorBanner = if (isBn) "মালিক এখনও এই MFS নম্বরটি সেট করেননি। অনুগ্রহ করে COD নির্বাচন করুন।" else "Merchant MFS number not configured yet. Choose COD."
                                 selectedPayment != PaymentMethod.COD && mfsSenderNumber.trim().length < 10 ->
-                                    errorBanner = "সঠিক MFS প্রেরক নম্বর (01XXXXXXXXX) লিখুন"
+                                    errorBanner = if (isBn) "সঠিক MFS প্রেরক নম্বর (01XXXXXXXXX) লিখুন" else "Enter valid sender MFS number"
                                 selectedPayment != PaymentMethod.COD && mfsTrxId.trim().length < 5 ->
-                                    errorBanner = "সঠিক Transaction ID (TrxID) লিখুন"
+                                    errorBanner = if (isBn) "সঠিক Transaction ID (TrxID) লিখুন" else "Enter valid TrxID"
                                 else -> {
                                     errorBanner = null
                                     onPlaceOrder(
@@ -192,7 +220,9 @@ fun CheckoutScreen(
                                         selectedPayment,
                                         mfsSenderNumber.takeIf { selectedPayment != PaymentMethod.COD },
                                         mfsTrxId.takeIf { selectedPayment != PaymentMethod.COD },
-                                        orderNotes.takeIf { it.isNotBlank() }
+                                        orderNotes.takeIf { it.isNotBlank() },
+                                        customerName.trim(),
+                                        customerPhone.trim()
                                     )
                                 }
                             }
@@ -231,6 +261,38 @@ fun CheckoutScreen(
                         text = errorBanner!!,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
+            // Customer Contact Details (Name & Phone)
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (isBn) "গ্রাহকের তথ্য" else "Customer Information",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    OutlinedTextField(
+                        value = customerName,
+                        onValueChange = { customerName = it },
+                        label = { Text(if (isBn) "আপনার নাম *" else "Customer Name *") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("checkout_customer_name_input")
+                    )
+                    OutlinedTextField(
+                        value = customerPhone,
+                        onValueChange = { customerPhone = it },
+                        label = { Text(if (isBn) "মোবাইল নম্বর *" else "Phone Number *") },
+                        placeholder = { Text("017XXXXXXXX") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("checkout_customer_phone_input")
                     )
                 }
             }
@@ -421,57 +483,70 @@ fun CheckoutScreen(
                     }
 
                     if (selectedPayment != PaymentMethod.COD) {
-                        val merchantNumber = when (selectedPayment) {
-                            PaymentMethod.BKASH -> storeSettings.bkashNumber
-                            PaymentMethod.NAGAD -> storeSettings.nagadNumber
-                            PaymentMethod.ROCKET -> storeSettings.rocketNumber
-                            PaymentMethod.COD -> ""
-                        }
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                        val merchantNumber = selectedMfsMerchantNumber
+                        if (merchantNumber.isBlank()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                                shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text(storeSettings.mfsInstructionsBn, style = MaterialTheme.typography.bodySmall)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "${selectedPayment.bn} নম্বর: $merchantNumber",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    IconButton(onClick = { clipboard.setText(AnnotatedString(merchantNumber)) }) {
-                                        Icon(Icons.Filled.ContentCopy, contentDescription = "কপি করুন", modifier = Modifier.size(18.dp))
-                                    }
-                                }
                                 Text(
-                                    text = if (isBn) "পরিশোধযোগ্য পরিমাণ: ${formatBdt(totalAmount)}" else "Amount to Pay: ${formatBdt(totalAmount)}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary
+                                    text = if (isBn) {
+                                        "মালিক এখনও ${selectedPayment.bn} নম্বর নির্ধারণ করেননি। অনুগ্রহ করে ক্যাশ অন ডেলিভারি ব্যবহার করুন।"
+                                    } else {
+                                        "Owner has not configured a ${selectedPayment.en} number yet. Please select Cash on Delivery."
+                                    },
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(12.dp).testTag("mfs_unconfigured_warning")
                                 )
                             }
-                        }
+                        } else {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(storeSettings.mfsInstructionsBn, style = MaterialTheme.typography.bodySmall)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${selectedPayment.bn} নম্বর: $merchantNumber",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        IconButton(onClick = { clipboard.setText(AnnotatedString(merchantNumber)) }) {
+                                            Icon(Icons.Filled.ContentCopy, contentDescription = "কপি করুন", modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                    Text(
+                                        text = if (isBn) "পরিশোধযোগ্য পরিমাণ: ${formatBdt(totalAmount)}" else "Amount to Pay: ${formatBdt(totalAmount)}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
 
-                        OutlinedTextField(
-                            value = mfsSenderNumber,
-                            onValueChange = { mfsSenderNumber = it },
-                            label = { Text(if (isBn) "আপনার ${selectedPayment.bn} নম্বর *" else "Your Sender Number *") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().testTag("mfs_sender_input")
-                        )
-                        OutlinedTextField(
-                            value = mfsTrxId,
-                            onValueChange = { mfsTrxId = it.uppercase() },
-                            label = { Text(if (isBn) "Transaction ID (TrxID) *" else "Transaction ID (TrxID) *") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().testTag("mfs_trx_input")
-                        )
+                            OutlinedTextField(
+                                value = mfsSenderNumber,
+                                onValueChange = { mfsSenderNumber = it },
+                                label = { Text(if (isBn) "আপনার ${selectedPayment.bn} নম্বর *" else "Your Sender Number *") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("mfs_sender_input")
+                            )
+                            OutlinedTextField(
+                                value = mfsTrxId,
+                                onValueChange = { mfsTrxId = it.uppercase() },
+                                label = { Text(if (isBn) "Transaction ID (TrxID) *" else "Transaction ID (TrxID) *") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("mfs_trx_input")
+                            )
+                        }
                     }
                 }
             }

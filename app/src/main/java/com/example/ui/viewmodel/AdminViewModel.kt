@@ -1,64 +1,147 @@
 package com.example.ui.viewmodel
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.firebase.toUserFriendlyErrorMessage
 import com.example.data.firebase.unwrapFirestoreError
 import com.example.data.repository.AdminRepository
+import com.example.data.repository.StorageRepository
 import com.example.data.repository.StoreCatalogRepository
+import com.example.domain.model.AccountDeletionRequest
 import com.example.domain.model.Announcement
 import com.example.domain.model.Banner
 import com.example.domain.model.Category
 import com.example.domain.model.Coupon
+import com.example.domain.model.DeletionRequestStatus
+import com.example.domain.model.HelpArticle
 import com.example.domain.model.Order
 import com.example.domain.model.OrderStatus
 import com.example.domain.model.PaymentStatus
 import com.example.domain.model.Product
+import com.example.domain.model.StoreContentDefaults
+import com.example.domain.model.StorePolicyDoc
 import com.example.domain.model.StoreSettings
+import com.example.domain.model.SupportTicket
+import com.example.domain.model.SupportTicketStatus
 import com.example.domain.model.UiState
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class AdminViewModel(
     private val adminRepository: AdminRepository,
-    catalogRepository: StoreCatalogRepository
+    catalogRepository: StoreCatalogRepository,
+    private val storageRepository: StorageRepository
 ) : ViewModel() {
 
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val events = _events.asSharedFlow()
 
-    val allProducts: StateFlow<List<Product>> = catalogRepository.observeProducts()
-        .catch { emit(emptyList()) }
+    private val retryTrigger = MutableStateFlow(0)
+
+    val allProducts: StateFlow<List<Product>> = retryTrigger
+        .flatMapLatest {
+            catalogRepository.observeProducts()
+                .catch { emit(emptyList()) }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-    val allCategories: StateFlow<List<Category>> = catalogRepository.observeCategories()
-        .catch { emit(emptyList()) }
+    val allCategories: StateFlow<List<Category>> = retryTrigger
+        .flatMapLatest {
+            catalogRepository.observeCategories()
+                .catch { emit(emptyList()) }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-    val allBanners: StateFlow<List<Banner>> = catalogRepository.observeBanners()
-        .catch { emit(emptyList()) }
+    val allBanners: StateFlow<List<Banner>> = retryTrigger
+        .flatMapLatest {
+            catalogRepository.observeBanners()
+                .catch { emit(emptyList()) }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-    val allAnnouncements: StateFlow<List<Announcement>> = catalogRepository.observeAnnouncements()
-        .catch { emit(emptyList()) }
+    val allAnnouncements: StateFlow<List<Announcement>> = retryTrigger
+        .flatMapLatest {
+            catalogRepository.observeAnnouncements()
+                .catch { emit(emptyList()) }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-    val allCoupons: StateFlow<List<Coupon>> = adminRepository.observeCoupons()
-        .catch { emit(emptyList()) }
+    val allCoupons: StateFlow<List<Coupon>> = retryTrigger
+        .flatMapLatest {
+            adminRepository.observeCoupons()
+                .catch { emit(emptyList()) }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-    val allOrdersState: StateFlow<UiState<List<Order>>> = adminRepository.observeAllOrders()
-        .map<List<Order>, UiState<List<Order>>> { UiState.Success(it) }
-        .catch { error ->
-            val root = unwrapFirestoreError(error)
-            emit(UiState.Error(root.message ?: "অর্ডার লোড ব্যর্থ"))
+    val allOrdersState: StateFlow<UiState<List<Order>>> = retryTrigger
+        .flatMapLatest {
+            adminRepository.observeAllOrders()
+                .map<List<Order>, UiState<List<Order>>> { UiState.Success(it) }
+                .catch { error ->
+                    val root = unwrapFirestoreError(error)
+                    emit(UiState.Error(toUserFriendlyErrorMessage(root)))
+                }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val allTicketsState: StateFlow<UiState<List<SupportTicket>>> = retryTrigger
+        .flatMapLatest {
+            adminRepository.observeAllSupportTickets()
+                .map<List<SupportTicket>, UiState<List<SupportTicket>>> { UiState.Success(it) }
+                .catch { error ->
+                    val root = unwrapFirestoreError(error)
+                    emit(UiState.Error(toUserFriendlyErrorMessage(root)))
+                }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val allHelpArticles: StateFlow<List<HelpArticle>> = retryTrigger
+        .flatMapLatest {
+            catalogRepository.observeHelpArticles()
+                .catch { emit(emptyList()) }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val allPolicies: StateFlow<List<StorePolicyDoc>> = retryTrigger
+        .flatMapLatest {
+            catalogRepository.observePolicies()
+                .map { remote ->
+                    val byKey = remote.associateBy { it.policyKey }
+                    StoreContentDefaults.defaultPolicies().map { byKey[it.policyKey] ?: it }
+                }
+                .catch { emit(StoreContentDefaults.defaultPolicies()) }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), StoreContentDefaults.defaultPolicies())
+
+    val allDeletionRequestsState: StateFlow<UiState<List<AccountDeletionRequest>>> = retryTrigger
+        .flatMapLatest {
+            adminRepository.observeAllDeletionRequests()
+                .map<List<AccountDeletionRequest>, UiState<List<AccountDeletionRequest>>> { UiState.Success(it) }
+                .catch { error ->
+                    val root = unwrapFirestoreError(error)
+                    emit(UiState.Error(toUserFriendlyErrorMessage(root)))
+                }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    fun retryOrders() {
+        retryTrigger.value += 1
+    }
+
+    suspend fun uploadImage(folder: String, itemId: String, uri: Uri): Result<String> {
+        return storageRepository.uploadImage(folder, itemId, uri)
+    }
 
     fun seedStarterData() {
         viewModelScope.launch {
@@ -184,6 +267,93 @@ class AdminViewModel(
             adminRepository.updateOrderStatusAndPayment(order, newStatus, newPaymentStatus, adminNote)
                 .onSuccess { _events.tryEmit("অর্ডার আপডেট হয়েছে") }
                 .onFailure { _events.tryEmit(it.localizedMessage ?: "অর্ডার আপডেট ব্যর্থ") }
+        }
+    }
+
+    fun updateSupportTicket(
+        ticket: SupportTicket,
+        newStatus: SupportTicketStatus,
+        adminReply: String?
+    ) {
+        viewModelScope.launch {
+            adminRepository.updateSupportTicket(ticket, newStatus, adminReply)
+                .onSuccess { _events.tryEmit("সাপোর্ট টিকিট আপডেট হয়েছে") }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "টিকিট আপডেট ব্যর্থ") }
+        }
+    }
+
+    fun sendDirectNotification(
+        userId: String,
+        titleBn: String,
+        bodyBn: String,
+        orderId: String? = null,
+        notificationType: String = if (!orderId.isNullOrBlank()) "ORDER" else "PROMO",
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            adminRepository.sendDirectCustomerNotification(
+                userId = userId,
+                titleBn = titleBn,
+                titleEn = null,
+                bodyBn = bodyBn,
+                orderId = orderId,
+                notificationType = notificationType
+            ).onSuccess {
+                _events.tryEmit("গ্রাহককে নোটিফিকেশন পাঠানো হয়েছে")
+                onSuccess()
+            }.onFailure {
+                _events.tryEmit(it.localizedMessage ?: "নোটিফিকেশন পাঠাতে ব্যর্থ")
+            }
+        }
+    }
+
+    fun seedHelpAndPolicies() {
+        viewModelScope.launch {
+            adminRepository.seedDefaultHelpAndPolicies()
+                .onSuccess { _events.tryEmit("ডিফল্ট হেল্প ও নীতিমালা লোড হয়েছে") }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "লোড ব্যর্থ হয়েছে") }
+        }
+    }
+
+    fun saveHelpArticle(article: HelpArticle, onSuccess: () -> Unit = {}) {
+        viewModelScope.launch {
+            adminRepository.saveHelpArticle(article)
+                .onSuccess {
+                    _events.tryEmit("হেল্প প্রশ্ন সংরক্ষিত হয়েছে")
+                    onSuccess()
+                }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "সংরক্ষণ ব্যর্থ হয়েছে") }
+        }
+    }
+
+    fun deleteHelpArticle(articleId: String) {
+        viewModelScope.launch {
+            adminRepository.deleteHelpArticle(articleId)
+                .onSuccess { _events.tryEmit("হেল্প প্রশ্ন মুছে ফেলা হয়েছে") }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "মুছতে ব্যর্থ হয়েছে") }
+        }
+    }
+
+    fun savePolicy(policy: StorePolicyDoc, onSuccess: () -> Unit = {}) {
+        viewModelScope.launch {
+            adminRepository.savePolicy(policy)
+                .onSuccess {
+                    _events.tryEmit("নীতিমালা সংরক্ষিত হয়েছে")
+                    onSuccess()
+                }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "নীতিমালা সংরক্ষণ ব্যর্থ") }
+        }
+    }
+
+    fun updateDeletionRequest(
+        request: AccountDeletionRequest,
+        newStatus: DeletionRequestStatus,
+        adminNote: String?
+    ) {
+        viewModelScope.launch {
+            adminRepository.updateDeletionRequest(request, newStatus, adminNote)
+                .onSuccess { _events.tryEmit("ডিলিশন অনুরোধ আপডেট হয়েছে") }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "আপডেট ব্যর্থ হয়েছে") }
         }
     }
 }

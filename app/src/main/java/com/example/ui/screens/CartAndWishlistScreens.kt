@@ -23,9 +23,11 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.ShoppingCartCheckout
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -46,6 +48,7 @@ import com.example.domain.model.AppLanguage
 import com.example.domain.model.CartItem
 import com.example.domain.model.Product
 import com.example.domain.model.StoreSettings
+import com.example.domain.model.UiState
 import com.example.domain.model.WishlistItem
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.GoogleSignInPromptCard
@@ -70,6 +73,8 @@ fun CartScreen(
     storeSettings: StoreSettings,
     language: AppLanguage,
     isSignedIn: Boolean,
+    cartState: UiState<List<UnifiedCartRow>> = UiState.Success(items),
+    onRetry: () -> Unit = {},
     onUpdateQuantity: (String, Long) -> Unit,
     onRemoveItem: (String) -> Unit,
     onCheckoutClick: () -> Unit,
@@ -112,7 +117,19 @@ fun CartScreen(
             }
         }
 
-        if (items.isEmpty()) {
+        if (isSignedIn && cartState is UiState.Loading) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else if (isSignedIn && cartState is UiState.Error) {
+            EmptyStateView(
+                icon = Icons.Filled.ShoppingCartCheckout,
+                title = if (isBn) "কার্ট লোড করা যায়নি" else "Failed to load cart",
+                subtitle = cartState.message,
+                actionLabel = if (isBn) "আবার চেষ্টা করুন" else "Retry",
+                onAction = onRetry
+            )
+        } else if (items.isEmpty()) {
             EmptyStateView(
                 icon = Icons.Filled.ShoppingCartCheckout,
                 title = if (isBn) "আপনার কার্ট বর্তমানে খালি" else "Your cart is empty",
@@ -296,6 +313,8 @@ fun WishlistScreen(
     wishlistItems: List<WishlistItem>,
     products: List<Product>,
     language: AppLanguage,
+    wishlistState: UiState<List<WishlistItem>> = UiState.Success(wishlistItems),
+    onRetry: () -> Unit = {},
     onAuthSuccess: (FirebaseUser) -> Unit,
     onProductClick: (Product) -> Unit,
     onMoveToCart: (Product) -> Unit,
@@ -334,6 +353,18 @@ fun WishlistScreen(
                 titleBn = if (isBn) "উইশলিস্ট দেখতে সাইন ইন করুন" else "Sign in to view Wishlist",
                 subtitleBn = if (isBn) "আপনার পছন্দের পণ্যগুলো সংরক্ষণ করতে Google দিয়ে সাইন ইন করুন।" else "Sign in with Google to save your favorite items.",
                 onAuthSuccess = onAuthSuccess
+            )
+        } else if (wishlistState is UiState.Loading) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else if (wishlistState is UiState.Error) {
+            EmptyStateView(
+                icon = Icons.Filled.FavoriteBorder,
+                title = if (isBn) "উইশলিস্ট লোড করা যায়নি" else "Failed to load wishlist",
+                subtitle = wishlistState.message,
+                actionLabel = if (isBn) "আবার চেষ্টা করুন" else "Retry",
+                onAction = onRetry
             )
         } else if (wishlistItems.isEmpty()) {
             EmptyStateView(

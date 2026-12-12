@@ -1,7 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,18 +16,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocationOn
@@ -33,6 +36,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -67,16 +71,22 @@ import com.example.data.location.BdWard
 import com.example.domain.model.Address
 import com.example.domain.model.AddressType
 import com.example.domain.model.AppLanguage
+import com.example.domain.model.UiState
 import com.example.ui.components.EmptyStateView
+import com.example.ui.components.LightBlueGradientHeader
+import com.example.ui.components.SettingsPalette
 import com.example.ui.theme.SuccessGreen
 
 @Composable
 fun SavedAddressesScreen(
     addresses: List<Address>,
     language: AppLanguage,
+    addressesState: UiState<List<Address>> = UiState.Success(addresses),
+    onRetry: () -> Unit = {},
     onBack: () -> Unit,
     onAddNew: () -> Unit,
     onEditAddress: (Address) -> Unit,
+    onCloneAddress: (Address) -> Unit = {},
     onDeleteAddress: (String) -> Unit,
     onSetDefault: (Address) -> Unit,
     modifier: Modifier = Modifier
@@ -85,57 +95,70 @@ fun SavedAddressesScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        containerColor = SettingsPalette.CanvasSoft,
         topBar = {
-            Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("addresses_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (isBn) "ফিরে যান" else "Back")
-                    }
-                    Text(
-                        text = if (isBn) "সংরক্ষিত ঠিকানা (${addresses.size})" else "Saved Addresses (${addresses.size})",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+            LightBlueGradientHeader(
+                title = if (isBn) "ঠিকানা বই (${addresses.size})" else "Address Book (${addresses.size})",
+                subtitle = if (isBn) "বাংলাদেশ ডেলিভারি ঠিকানা পরিচালনা ও ক্লোন" else "Manage & clone Bangladesh delivery addresses",
+                onBack = onBack,
+                backTestTag = "addresses_back_button"
+            )
         },
         floatingActionButton = {
             FloatingActionButton(
                 onClick = onAddNew,
+                containerColor = SettingsPalette.AccentBlue,
+                contentColor = androidx.compose.ui.graphics.Color.White,
                 modifier = Modifier.testTag("add_address_fab")
             ) {
                 Icon(Icons.Filled.Add, contentDescription = if (isBn) "নতুন ঠিকানা" else "Add Address")
             }
         }
     ) { innerPadding ->
-        if (addresses.isEmpty()) {
-            EmptyStateView(
+        when (addressesState) {
+            is UiState.Loading -> Box(
+                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator()
+            }
+            is UiState.Error -> EmptyStateView(
                 icon = Icons.Filled.LocationOn,
-                title = if (isBn) "কোনো ঠিকানা সংরক্ষিত নেই" else "No saved addresses",
-                subtitle = if (isBn) "ডেলিভারির জন্য আপনার বিভাগ, জেলা ও উপজেলাসহ ঠিকানা যোগ করুন।" else "Add your Bangladesh delivery address.",
-                actionLabel = if (isBn) "ঠিকানা যোগ করুন" else "Add Address",
-                onAction = onAddNew,
+                title = if (isBn) "ঠিকানা লোড করা যায়নি" else "Failed to load addresses",
+                subtitle = addressesState.message,
+                actionLabel = if (isBn) "আবার চেষ্টা করুন" else "Retry",
+                onAction = onRetry,
                 modifier = Modifier.padding(innerPadding)
             )
-        } else {
-            LazyColumn(
+            is UiState.Success -> if (addresses.isEmpty()) {
+                EmptyStateView(
+                    icon = Icons.Filled.LocationOn,
+                    title = if (isBn) "কোনো ঠিকানা সংরক্ষিত নেই" else "No saved addresses",
+                    subtitle = if (isBn) "ডেলিভারির জন্য আপনার বিভাগ, জেলা ও উপজেলাসহ ঠিকানা যোগ করুন।" else "Add your Bangladesh delivery address.",
+                    actionLabel = if (isBn) "ঠিকানা যোগ করুন" else "Add Address",
+                    onAction = onAddNew,
+                    modifier = Modifier.padding(innerPadding)
+                )
+            } else {
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-                contentPadding = PaddingValues(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                contentAlignment = Alignment.TopCenter
+            ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 640.dp),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(addresses, key = { it.id }) { addr ->
                     Card(
                         shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp)
+                        colors = CardDefaults.cardColors(containerColor = SettingsPalette.CanvasWhite),
+                        border = BorderStroke(1.dp, SettingsPalette.CardBorder),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                     ) {
                         Column(
                             modifier = Modifier
@@ -150,13 +173,14 @@ fun SavedAddressesScreen(
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Surface(
-                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        color = SettingsPalette.AccentBlueSoft,
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
                                         Text(
                                             text = addr.label,
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            color = SettingsPalette.AccentBlue,
+                                            fontWeight = FontWeight.Bold,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
                                     }
@@ -177,14 +201,34 @@ fun SavedAddressesScreen(
                                 }
 
                                 Row {
-                                    IconButton(onClick = { onEditAddress(addr) }) {
-                                        Icon(Icons.Filled.Edit, contentDescription = if (isBn) "সম্পাদনা" else "Edit")
+                                    IconButton(
+                                        onClick = { onCloneAddress(addr) },
+                                        modifier = Modifier.testTag("clone_address_${addr.id}")
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.ContentCopy,
+                                            contentDescription = if (isBn) "ক্লোন করুন" else "Clone",
+                                            tint = SettingsPalette.AccentBlue
+                                        )
                                     }
-                                    IconButton(onClick = { onDeleteAddress(addr.id) }) {
+                                    IconButton(
+                                        onClick = { onEditAddress(addr) },
+                                        modifier = Modifier.testTag("edit_address_${addr.id}")
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Edit,
+                                            contentDescription = if (isBn) "সম্পাদনা" else "Edit",
+                                            tint = SettingsPalette.InkPrimary
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { onDeleteAddress(addr.id) },
+                                        modifier = Modifier.testTag("delete_address_${addr.id}")
+                                    ) {
                                         Icon(
                                             Icons.Filled.DeleteOutline,
                                             contentDescription = if (isBn) "মুছুন" else "Delete",
-                                            tint = MaterialTheme.colorScheme.error
+                                            tint = SettingsPalette.DangerRed
                                         )
                                     }
                                 }
@@ -193,26 +237,47 @@ fun SavedAddressesScreen(
                             Text(
                                 text = "${addr.recipientName} • ${addr.phone}",
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                color = SettingsPalette.InkPrimary
                             )
                             Text(
                                 text = addr.formattedSummary(isBn),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SettingsPalette.InkSecondary
                             )
-                            if (!addr.defaultAddress) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (!addr.defaultAddress) {
+                                    TextButton(
+                                        onClick = { onSetDefault(addr.copy(defaultAddress = true)) },
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                        modifier = Modifier.testTag("set_default_address_${addr.id}")
+                                    ) {
+                                        Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(if (isBn) "ডিফল্ট ঠিকানা করুন" else "Set as Default")
+                                    }
+                                } else {
+                                    Spacer(modifier = Modifier.width(1.dp))
+                                }
                                 TextButton(
-                                    onClick = { onSetDefault(addr.copy(defaultAddress = true)) },
-                                    contentPadding = PaddingValues(0.dp)
+                                    onClick = { onCloneAddress(addr) },
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                    modifier = Modifier.testTag("clone_address_text_${addr.id}")
                                 ) {
-                                    Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(if (isBn) "ডিফল্ট ঠিকানা করুন" else "Set as Default")
+                                    Text(if (isBn) "ঠিকানা ক্লোন" else "Clone Address")
                                 }
                             }
                         }
                     }
                 }
+            }
+            }
             }
         }
     }
@@ -227,6 +292,7 @@ fun AddressEditorScreen(
     initialAddress: Address?,
     defaultName: String,
     language: AppLanguage,
+    isClone: Boolean = false,
     onBack: () -> Unit,
     onSave: (Address) -> Unit,
     modifier: Modifier = Modifier
@@ -235,7 +301,15 @@ fun AddressEditorScreen(
     val context = LocalContext.current
     val dataset = remember(context) { BangladeshLocationRepository.load(context) }
 
-    var label by remember(initialAddress) { mutableStateOf(initialAddress?.label ?: "বাসা") }
+    var label by remember(initialAddress, isClone) {
+        mutableStateOf(
+            when {
+                initialAddress == null -> "বাসা"
+                isClone -> "${initialAddress.label} (কপি)"
+                else -> initialAddress.label
+            }
+        )
+    }
     var recipientName by remember(initialAddress) { mutableStateOf(initialAddress?.recipientName ?: defaultName) }
     var phone by remember(initialAddress) { mutableStateOf(initialAddress?.phone ?: "") }
     var addressType by remember(initialAddress) {
@@ -319,32 +393,20 @@ fun AddressEditorScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        containerColor = SettingsPalette.CanvasSoft,
         topBar = {
-            Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("address_editor_back")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (isBn) "ফিরে যান" else "Back")
-                    }
-                    Text(
-                        text = if (initialAddress == null) {
-                            if (isBn) "নতুন ঠিকানা যোগ করুন" else "Add Delivery Address"
-                        } else {
-                            if (isBn) "ঠিকানা সম্পাদনা" else "Edit Delivery Address"
-                        },
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+            LightBlueGradientHeader(
+                title = when {
+                    isClone -> if (isBn) "ঠিকানা ক্লোন করুন" else "Clone Delivery Address"
+                    initialAddress == null -> if (isBn) "নতুন ঠিকানা যোগ করুন" else "Add Delivery Address"
+                    else -> if (isBn) "ঠিকানা সম্পাদনা" else "Edit Delivery Address"
+                },
+                onBack = onBack,
+                backTestTag = "address_editor_back"
+            )
         },
         bottomBar = {
-            Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 6.dp) {
+            Surface(color = SettingsPalette.CanvasWhite, tonalElevation = 6.dp) {
                 Button(
                     onClick = {
                         when {
@@ -372,7 +434,7 @@ fun AddressEditorScreen(
 
                                 onSave(
                                     Address(
-                                        id = initialAddress?.id ?: "",
+                                        id = if (isClone) "" else (initialAddress?.id ?: ""),
                                         label = label,
                                         recipientName = recipientName.trim(),
                                         phone = phone.trim(),

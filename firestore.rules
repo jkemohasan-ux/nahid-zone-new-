@@ -29,11 +29,20 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    // Verified store owner check (email_verified strictly required to prevent email spoofing)
+    function hasOwnerClaim() {
+      return isSignedIn() && (
+        request.auth.token.role == 'OWNER' ||
+        request.auth.token.admin == true
+      );
+    }
+
+    // Verified store owner check (custom claims OR verified owner email)
     function isBootstrappedOwner() {
-      return isSignedIn() &&
-             request.auth.token.email_verified == true &&
-             request.auth.token.email == 'jkemohasan@gmail.com';
+      return hasOwnerClaim() || (
+        isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == 'jkemohasan@gmail.com'
+      );
     }
 
     function isAdmin() {
@@ -75,7 +84,18 @@ service cloud.firestore {
              isOptionalStr(data, 'taglineBn', 160) &&
              isOptionalStr(data, 'taglineEn', 160) &&
              isOptionalStr(data, 'supportPhone', 30) &&
+             (!('supportPhoneEnabled' in data) || data.supportPhoneEnabled is bool) &&
              isOptionalStr(data, 'supportEmail', 120) &&
+             isOptionalStr(data, 'whatsappNumber', 30) &&
+             (!('whatsappEnabled' in data) || data.whatsappEnabled is bool) &&
+             isOptionalStr(data, 'facebookUrl', 300) &&
+             (!('facebookEnabled' in data) || data.facebookEnabled is bool) &&
+             isOptionalStr(data, 'instagramUrl', 300) &&
+             (!('instagramEnabled' in data) || data.instagramEnabled is bool) &&
+             isOptionalStr(data, 'supportHoursBn', 160) &&
+             isOptionalStr(data, 'supportHoursEn', 160) &&
+             isOptionalStr(data, 'supportInstructionsBn', 500) &&
+             isOptionalStr(data, 'supportInstructionsEn', 500) &&
              data.themePreset in ['CORAL', 'EMERALD', 'INDIGO', 'CRIMSON', 'GOLD'] &&
              data.themeMode in ['SYSTEM', 'LIGHT', 'DARK'] &&
              data.defaultLanguage in ['BN', 'EN'] &&
@@ -91,6 +111,7 @@ service cloud.firestore {
              (!('couponsEnabled' in data) || data.couponsEnabled is bool) &&
              (!('wishlistEnabled' in data) || data.wishlistEnabled is bool) &&
              (!('guestBrowsingEnabled' in data) || data.guestBrowsingEnabled is bool) &&
+             (!('emiSupported' in data) || data.emiSupported is bool) &&
              isOptionalStr(data, 'bkashNumber', 30) &&
              isOptionalStr(data, 'nagadNumber', 30) &&
              isOptionalStr(data, 'rocketNumber', 30) &&
@@ -98,7 +119,15 @@ service cloud.firestore {
              data.dhakaDeliveryCharge is int && data.dhakaDeliveryCharge >= 0 && data.dhakaDeliveryCharge <= 5000 &&
              data.outsideDhakaDeliveryCharge is int && data.outsideDhakaDeliveryCharge >= 0 && data.outsideDhakaDeliveryCharge <= 10000 &&
              data.freeDeliveryThreshold is int && data.freeDeliveryThreshold >= 0 && data.freeDeliveryThreshold <= 1000000 &&
-             isOptionalStr(data, 'estimatedDeliveryDays', 60);
+             isOptionalStr(data, 'estimatedDeliveryDays', 60) &&
+             (!('areaDeliveryCharges' in data) || (data.areaDeliveryCharges is map && data.areaDeliveryCharges.size() <= 70)) &&
+             (!('adsMasterEnabled' in data) || data.adsMasterEnabled is bool) &&
+             (!('bannerAdsEnabled' in data) || data.bannerAdsEnabled is bool) &&
+             (!('interstitialAdsEnabled' in data) || data.interstitialAdsEnabled is bool) &&
+             (!('admobUseTestAds' in data) || data.admobUseTestAds is bool) &&
+             isOptionalStr(data, 'admobAppId', 120) &&
+             isOptionalStr(data, 'admobBannerUnitId', 120) &&
+             isOptionalStr(data, 'admobInterstitialUnitId', 120);
     }
 
     function isValidCategory(data) {
@@ -169,7 +198,14 @@ service cloud.firestore {
              isNonEmptyStr(data.email, 200) &&
              isOptionalStr(data, 'photoUrl', 1000) &&
              isOptionalStr(data, 'phone', 30) &&
-             data.preferredLanguage in ['BN', 'EN'];
+             (!('gender' in data) || data.gender in ['UNSPECIFIED', 'MALE', 'FEMALE', 'OTHER']) &&
+             isOptionalStr(data, 'dateOfBirth', 20) &&
+             data.preferredLanguage in ['BN', 'EN'] &&
+             (!('notificationsEnabled' in data) || data.notificationsEnabled is bool) &&
+             (!('orderNotificationsEnabled' in data) || data.orderNotificationsEnabled is bool) &&
+             (!('chatNotificationsEnabled' in data) || data.chatNotificationsEnabled is bool) &&
+             (!('promoNotificationsEnabled' in data) || data.promoNotificationsEnabled is bool) &&
+             (!('deletionRequested' in data) || data.deletionRequested is bool);
     }
 
     function isValidAddress(data, userId) {
@@ -225,7 +261,7 @@ service cloud.firestore {
              isOptionalStr(data, 'titleEn', 140) &&
              isNonEmptyStr(data.bodyBn, 600) &&
              isOptionalStr(data, 'bodyEn', 600) &&
-             data.type in ['ORDER', 'PAYMENT', 'PROMO'] &&
+             data.type in ['ORDER', 'PAYMENT', 'PROMO', 'CHAT', 'SUPPORT'] &&
              isOptionalStr(data, 'orderId', 128) &&
              data.read is bool;
     }
@@ -256,6 +292,55 @@ service cloud.firestore {
              isOptionalStr(data, 'mfsTrxId', 60) &&
              data.orderStatus in ['PENDING', 'CONFIRMED', 'PACKED', 'SHIPPED', 'DELIVERED', 'CANCELLED'] &&
              isOptionalStr(data, 'notes', 500) &&
+             isOptionalStr(data, 'adminNote', 500);
+    }
+
+    function isValidSupportTicket(data) {
+      return isNonEmptyStr(data.userId, 128) &&
+             isNonEmptyStr(data.customerName, 120) &&
+             isOptionalStr(data, 'customerEmail', 200) &&
+             isOptionalStr(data, 'customerPhone', 30) &&
+             data.category in ['ORDER_SUPPORT', 'DELIVERY_PROBLEM', 'PRODUCT_INFO', 'COMPLAINT_FEEDBACK'] &&
+             isOptionalStr(data, 'orderNumber', 40) &&
+             isNonEmptyStr(data.subject, 140) &&
+             isNonEmptyStr(data.message, 1000) &&
+             data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED'] &&
+             isOptionalStr(data, 'adminReply', 1000);
+    }
+
+    function isValidHelpArticle(data) {
+      return data.category in ['MY_ACCOUNT', 'ACCOUNT_SECURITY', 'PRIVACY_SECURITY', 'ORDER_PLACEMENT', 'ORDER_MANAGEMENT', 'RATING_REVIEWS', 'SHIPPING_JOURNEY', 'PAYMENT', 'REFUND_POLICY', 'RETURN_POLICY', 'WARRANTY_POLICY'] &&
+             isNonEmptyStr(data.titleBn, 200) &&
+             isOptionalStr(data, 'titleEn', 200) &&
+             isNonEmptyStr(data.bodyBn, 4000) &&
+             isOptionalStr(data, 'bodyEn', 4000) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             data.active is bool;
+    }
+
+    function isValidStorePolicy(data) {
+      return data.policyKey in ['ABOUT_US', 'PRIVACY_POLICY', 'RETURN_REFUND_POLICY', 'COOKIES_POLICY', 'WARRANTY_POLICY', 'EMI_POLICY', 'TERMS_CONDITIONS', 'APP_DOWNLOAD_INFO'] &&
+             isNonEmptyStr(data.titleBn, 200) &&
+             isOptionalStr(data, 'titleEn', 200) &&
+             isNonEmptyStr(data.bodyBn, 8000) &&
+             isOptionalStr(data, 'bodyEn', 8000) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             data.active is bool;
+    }
+
+    function isValidAccountDeletionRequest(data) {
+      return isNonEmptyStr(data.userId, 128) &&
+             isNonEmptyStr(data.customerEmail, 200) &&
+             isNonEmptyStr(data.customerName, 120) &&
+             data.reasonCode in ['NO_LONGER_USING', 'PRIVACY_CONCERNS', 'TOO_MANY_NOTIFICATIONS', 'SWITCHING_ACCOUNT', 'SERVICE_EXPERIENCE', 'OTHER'] &&
+             isNonEmptyStr(data.reasonText, 200) &&
+             isOptionalStr(data, 'details', 1000) &&
+             data.hasPendingOrders is bool &&
+             data.pendingOrdersCount is int && data.pendingOrdersCount >= 0 && data.pendingOrdersCount <= 10000 &&
+             (!('pendingOrderNumbers' in data) || (data.pendingOrderNumbers is list && data.pendingOrderNumbers.size() <= 20)) &&
+             data.confirmed is bool &&
+             data.dataAnonymized is bool &&
+             data.status in ['PENDING_REVIEW', 'SCHEDULED_AFTER_ORDERS', 'COMPLETED', 'CANCELLED'] &&
              isOptionalStr(data, 'adminNote', 500);
     }
 
@@ -395,7 +480,7 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
                        isValidId(userId) &&
                        incoming().keys().hasAll(['userId', 'displayName', 'email', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'phone', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'phone', 'gender', 'dateOfBirth', 'preferredLanguage', 'notificationsEnabled', 'orderNotificationsEnabled', 'chatNotificationsEnabled', 'promoNotificationsEnabled', 'deletionRequested', 'createdAt', 'updatedAt']) &&
                        isValidUserProfile(incoming(), userId) &&
                        isValidTimestamp(incoming().createdAt) &&
                        isValidTimestamp(incoming().updatedAt);
@@ -406,7 +491,7 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        isValidTimestamp(incoming().updatedAt) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'phone', 'preferredLanguage', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'phone', 'gender', 'dateOfBirth', 'preferredLanguage', 'notificationsEnabled', 'orderNotificationsEnabled', 'chatNotificationsEnabled', 'promoNotificationsEnabled', 'deletionRequested', 'updatedAt']);
       allow delete: if isOwner(userId) && isValidId(userId);
 
       match /addresses/{addressId} {
@@ -518,6 +603,93 @@ service cloud.firestore {
                          )
                        );
       allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    match /support_tickets/{ticketId} {
+      allow get: if isSignedIn() && isValidId(ticketId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isBootstrappedOwner());
+      allow create: if isSignedIn() &&
+                       isValidId(ticketId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'customerName', 'category', 'subject', 'message', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'customerName', 'customerEmail', 'customerPhone', 'category', 'orderNumber', 'subject', 'message', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidSupportTicket(incoming()) &&
+                       incoming().status == 'OPEN' &&
+                       !('adminReply' in incoming()) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+      allow update: if isAdmin() &&
+                       isValidId(ticketId) &&
+                       isValidSupportTicket(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt);
+      allow delete: if isAdmin() && isValidId(ticketId);
+    }
+
+    match /help_articles/{articleId} {
+      allow get: if isValidId(articleId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+                       isValidId(articleId) &&
+                       incoming().keys().hasAll(['category', 'titleBn', 'bodyBn', 'sortOrder', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['category', 'titleBn', 'titleEn', 'bodyBn', 'bodyEn', 'sortOrder', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidHelpArticle(incoming()) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+      allow update: if isAdmin() &&
+                       isValidId(articleId) &&
+                       isValidHelpArticle(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt);
+      allow delete: if isAdmin() && isValidId(articleId);
+    }
+
+    match /store_policies/{policyId} {
+      allow get: if isValidId(policyId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+                       isValidId(policyId) &&
+                       incoming().keys().hasAll(['policyKey', 'titleBn', 'bodyBn', 'sortOrder', 'active', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['policyKey', 'titleBn', 'titleEn', 'bodyBn', 'bodyEn', 'sortOrder', 'active', 'updatedAt']) &&
+                       isValidStorePolicy(incoming()) &&
+                       isValidTimestamp(incoming().updatedAt);
+      allow update: if isAdmin() &&
+                       isValidId(policyId) &&
+                       isValidStorePolicy(incoming()) &&
+                       isValidTimestamp(incoming().updatedAt);
+      allow delete: if isAdmin() && isValidId(policyId);
+    }
+
+    match /account_deletion_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isBootstrappedOwner());
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().confirmed == true &&
+                       !('adminNote' in incoming()) &&
+                       incoming().status in ['PENDING_REVIEW', 'SCHEDULED_AFTER_ORDERS', 'COMPLETED'] &&
+                       incoming().keys().hasAll(['userId', 'customerEmail', 'customerName', 'reasonCode', 'reasonText', 'hasPendingOrders', 'pendingOrdersCount', 'confirmed', 'dataAnonymized', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'customerEmail', 'customerName', 'reasonCode', 'reasonText', 'details', 'hasPendingOrders', 'pendingOrdersCount', 'pendingOrderNumbers', 'confirmed', 'dataAnonymized', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidAccountDeletionRequest(incoming()) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+      allow update: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       isValidAccountDeletionRequest(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) && (
+                         isAdmin() ||
+                         (
+                           existing().userId == request.auth.uid &&
+                           existing().status in ['PENDING_REVIEW', 'SCHEDULED_AFTER_ORDERS'] &&
+                           incoming().status == 'CANCELLED' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         )
+                       );
+      allow delete: if isAdmin() && isValidId(requestId);
     }
   }
 }

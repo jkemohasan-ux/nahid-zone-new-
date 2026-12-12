@@ -3,23 +3,30 @@ package com.example.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.firebase.OwnerConstants
+import com.example.data.firebase.toUserFriendlyErrorMessage
 import com.example.data.firebase.unwrapFirestoreError
 import com.example.data.repository.AdminRepository
 import com.example.data.repository.CustomerRepository
 import com.example.data.repository.StoreCatalogRepository
+import com.example.domain.model.AccountDeletionRequest
 import com.example.domain.model.Address
 import com.example.domain.model.CartItem
 import com.example.domain.model.Coupon
+import com.example.domain.model.DeletionReason
 import com.example.domain.model.Order
 import com.example.domain.model.OrderItemSnapshot
 import com.example.domain.model.PaymentMethod
 import com.example.domain.model.Product
+import com.example.domain.model.SupportCategory
+import com.example.domain.model.SupportTicket
 import com.example.domain.model.UiState
+import com.example.domain.model.UserGender
 import com.example.domain.model.UserNotification
 import com.example.domain.model.UserProfile
 import com.example.domain.model.WishlistItem
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,10 +34,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CustomerViewModel(
     private val currentUserId: String,
     private val customerRepository: CustomerRepository,
@@ -41,47 +50,89 @@ class CustomerViewModel(
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val events = _events.asSharedFlow()
 
-    val userProfile: StateFlow<UserProfile?> = customerRepository.observeUserProfile(currentUserId)
-        .catch { emit(null) }
+    private val retryTrigger = MutableStateFlow(0)
+
+    val userProfile: StateFlow<UserProfile?> = retryTrigger
+        .flatMapLatest {
+            customerRepository.observeUserProfile(currentUserId)
+                .catch { emit(null) }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), null)
 
-    val addressesState: StateFlow<UiState<List<Address>>> = customerRepository.observeAddresses(currentUserId)
-        .map<List<Address>, UiState<List<Address>>> { UiState.Success(it) }
-        .catch { error ->
-            val root = unwrapFirestoreError(error)
-            emit(UiState.Error(root.message ?: "ঠিকানা লোড করা যায়নি"))
+    val addressesState: StateFlow<UiState<List<Address>>> = retryTrigger
+        .flatMapLatest {
+            customerRepository.observeAddresses(currentUserId)
+                .map<List<Address>, UiState<List<Address>>> { UiState.Success(it) }
+                .catch { error ->
+                    val root = unwrapFirestoreError(error)
+                    emit(UiState.Error(toUserFriendlyErrorMessage(root)))
+                }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
-    val cartState: StateFlow<UiState<List<CartItem>>> = customerRepository.observeCart(currentUserId)
-        .map<List<CartItem>, UiState<List<CartItem>>> { UiState.Success(it) }
-        .catch { error ->
-            val root = unwrapFirestoreError(error)
-            emit(UiState.Error(root.message ?: "কার্ট লোড করা যায়নি"))
+    val cartState: StateFlow<UiState<List<CartItem>>> = retryTrigger
+        .flatMapLatest {
+            customerRepository.observeCart(currentUserId)
+                .map<List<CartItem>, UiState<List<CartItem>>> { UiState.Success(it) }
+                .catch { error ->
+                    val root = unwrapFirestoreError(error)
+                    emit(UiState.Error(toUserFriendlyErrorMessage(root)))
+                }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
-    val wishlistState: StateFlow<UiState<List<WishlistItem>>> = customerRepository.observeWishlist(currentUserId)
-        .map<List<WishlistItem>, UiState<List<WishlistItem>>> { UiState.Success(it) }
-        .catch { error ->
-            val root = unwrapFirestoreError(error)
-            emit(UiState.Error(root.message ?: "উইশলিস্ট লোড করা যায়নি"))
+    val wishlistState: StateFlow<UiState<List<WishlistItem>>> = retryTrigger
+        .flatMapLatest {
+            customerRepository.observeWishlist(currentUserId)
+                .map<List<WishlistItem>, UiState<List<WishlistItem>>> { UiState.Success(it) }
+                .catch { error ->
+                    val root = unwrapFirestoreError(error)
+                    emit(UiState.Error(toUserFriendlyErrorMessage(root)))
+                }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
-    val notificationsState: StateFlow<UiState<List<UserNotification>>> = customerRepository.observeNotifications(currentUserId)
-        .map<List<UserNotification>, UiState<List<UserNotification>>> { UiState.Success(it) }
-        .catch { error ->
-            val root = unwrapFirestoreError(error)
-            emit(UiState.Error(root.message ?: "নোটিফিকেশন লোড করা যায়নি"))
+    val notificationsState: StateFlow<UiState<List<UserNotification>>> = retryTrigger
+        .flatMapLatest {
+            customerRepository.observeNotifications(currentUserId)
+                .map<List<UserNotification>, UiState<List<UserNotification>>> { UiState.Success(it) }
+                .catch { error ->
+                    val root = unwrapFirestoreError(error)
+                    emit(UiState.Error(toUserFriendlyErrorMessage(root)))
+                }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
-    val ordersState: StateFlow<UiState<List<Order>>> = customerRepository.observeCustomerOrders(currentUserId)
-        .map<List<Order>, UiState<List<Order>>> { UiState.Success(it) }
-        .catch { error ->
-            val root = unwrapFirestoreError(error)
-            emit(UiState.Error(root.message ?: "অর্ডার তালিকা লোড করা যায়নি"))
+    val ordersState: StateFlow<UiState<List<Order>>> = retryTrigger
+        .flatMapLatest {
+            customerRepository.observeCustomerOrders(currentUserId)
+                .map<List<Order>, UiState<List<Order>>> { UiState.Success(it) }
+                .catch { error ->
+                    val root = unwrapFirestoreError(error)
+                    emit(UiState.Error(toUserFriendlyErrorMessage(root)))
+                }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val ticketsState: StateFlow<UiState<List<SupportTicket>>> = retryTrigger
+        .flatMapLatest {
+            customerRepository.observeCustomerTickets(currentUserId)
+                .map<List<SupportTicket>, UiState<List<SupportTicket>>> { UiState.Success(it) }
+                .catch { error ->
+                    val root = unwrapFirestoreError(error)
+                    emit(UiState.Error(toUserFriendlyErrorMessage(root)))
+                }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val deletionRequestsState: StateFlow<UiState<List<AccountDeletionRequest>>> = retryTrigger
+        .flatMapLatest {
+            customerRepository.observeAccountDeletionRequests(currentUserId)
+                .map<List<AccountDeletionRequest>, UiState<List<AccountDeletionRequest>>> { UiState.Success(it) }
+                .catch { error ->
+                    val root = unwrapFirestoreError(error)
+                    emit(UiState.Error(toUserFriendlyErrorMessage(root)))
+                }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
@@ -94,14 +145,33 @@ class CustomerViewModel(
     private val _isSubmittingOrder = MutableStateFlow(false)
     val isSubmittingOrder: StateFlow<Boolean> = _isSubmittingOrder.asStateFlow()
 
+    private val _isSubmittingTicket = MutableStateFlow(false)
+    val isSubmittingTicket: StateFlow<Boolean> = _isSubmittingTicket.asStateFlow()
+
+    private val _isSavingAccount = MutableStateFlow(false)
+    val isSavingAccount: StateFlow<Boolean> = _isSavingAccount.asStateFlow()
+
+    private val _isSubmittingDeletion = MutableStateFlow(false)
+    val isSubmittingDeletion: StateFlow<Boolean> = _isSubmittingDeletion.asStateFlow()
+
     init {
         val currentUser = Firebase.auth.currentUser
         if (currentUser != null && currentUser.uid == currentUserId) {
             viewModelScope.launch {
                 customerRepository.syncUserProfile(currentUser)
-                if (OwnerConstants.isVerifiedOwner(currentUser)) {
+                if (OwnerConstants.resolveOwnerStatus(currentUser)) {
                     adminRepository.ensureOwnerBootstrappedAndSeeded()
                 }
+            }
+        }
+    }
+
+    fun retryLoading() {
+        retryTrigger.value += 1
+        val currentUser = Firebase.auth.currentUser
+        if (currentUser != null && currentUser.uid == currentUserId) {
+            viewModelScope.launch {
+                customerRepository.syncUserProfile(currentUser)
             }
         }
     }
@@ -220,6 +290,8 @@ class CustomerViewModel(
         mfsTrxId: String?,
         notes: String?,
         fromBuyNow: Boolean,
+        customerName: String? = null,
+        customerPhone: String? = null,
         onOrderSuccess: (String) -> Unit
     ) {
         if (_isSubmittingOrder.value) return
@@ -236,7 +308,9 @@ class CustomerViewModel(
                 mfsSenderNumber = mfsSenderNumber,
                 mfsTrxId = mfsTrxId,
                 notes = notes,
-                clearCartAfterOrder = !fromBuyNow
+                clearCartAfterOrder = !fromBuyNow,
+                customerNameOverride = customerName,
+                customerPhoneOverride = customerPhone
             ).onSuccess { orderNumber ->
                 _isSubmittingOrder.value = false
                 if (fromBuyNow) _buyNowItem.value = null
@@ -247,6 +321,42 @@ class CustomerViewModel(
                 _isSubmittingOrder.value = false
                 _events.tryEmit(err.localizedMessage ?: "অর্ডার সম্পন্ন করা যায়নি")
             }
+        }
+    }
+
+    fun submitSupportTicket(
+        category: SupportCategory,
+        orderNumber: String?,
+        subject: String,
+        message: String,
+        phone: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_isSubmittingTicket.value) return
+        _isSubmittingTicket.value = true
+        viewModelScope.launch {
+            val user = Firebase.auth.currentUser
+            val profile = userProfile.value
+            val ticket = SupportTicket(
+                customerName = profile?.displayName?.ifBlank { user?.displayName.orEmpty() }
+                    ?: user?.displayName.orEmpty(),
+                customerEmail = user?.email.orEmpty(),
+                customerPhone = phone.ifBlank { profile?.phone.orEmpty() },
+                category = category.name,
+                orderNumber = orderNumber?.takeIf { it.isNotBlank() },
+                subject = subject,
+                message = message
+            )
+            customerRepository.submitSupportTicket(ticket)
+                .onSuccess {
+                    _isSubmittingTicket.value = false
+                    _events.tryEmit("আপনার বার্তা/টিকিট পাঠানো হয়েছে")
+                    onSuccess()
+                }
+                .onFailure { err ->
+                    _isSubmittingTicket.value = false
+                    _events.tryEmit(err.localizedMessage ?: "বার্তা পাঠানো যায়নি")
+                }
         }
     }
 
@@ -269,6 +379,94 @@ class CustomerViewModel(
             customerRepository.updateProfileDetails(phone, languageCode)
                 .onSuccess { _events.tryEmit("প্রোফাইল আপডেট হয়েছে") }
                 .onFailure { _events.tryEmit(it.localizedMessage ?: "প্রোফাইল আপডেট ব্যর্থ") }
+        }
+    }
+
+    fun updateAccountInformation(
+        displayName: String,
+        phone: String,
+        gender: UserGender,
+        dateOfBirth: String,
+        preferredLanguage: String? = null,
+        onSaved: () -> Unit = {}
+    ) {
+        if (_isSavingAccount.value) return
+        _isSavingAccount.value = true
+        viewModelScope.launch {
+            customerRepository.updateAccountInformation(
+                displayName = displayName,
+                phone = phone,
+                gender = gender,
+                dateOfBirth = dateOfBirth,
+                preferredLanguage = preferredLanguage
+            ).onSuccess {
+                _isSavingAccount.value = false
+                _events.tryEmit("অ্যাকাউন্ট তথ্য সফলভাবে আপডেট হয়েছে")
+                onSaved()
+            }.onFailure { err ->
+                _isSavingAccount.value = false
+                _events.tryEmit(err.localizedMessage ?: "অ্যাকাউন্ট তথ্য আপডেট ব্যর্থ")
+            }
+        }
+    }
+
+    fun updateNotificationSettings(
+        masterEnabled: Boolean,
+        ordersEnabled: Boolean,
+        chatEnabled: Boolean,
+        promoEnabled: Boolean
+    ) {
+        viewModelScope.launch {
+            customerRepository.updateNotificationSettings(
+                masterEnabled = masterEnabled,
+                ordersEnabled = ordersEnabled,
+                chatEnabled = chatEnabled,
+                promoEnabled = promoEnabled
+            ).onSuccess {
+                _events.tryEmit("নোটিফিকেশন সেটিংস সংরক্ষিত হয়েছে")
+            }.onFailure { err ->
+                _events.tryEmit(err.localizedMessage ?: "নোটিফিকেশন সেটিংস সেভ ব্যর্থ")
+            }
+        }
+    }
+
+    fun submitAccountDeletion(
+        reason: DeletionReason,
+        customReasonText: String,
+        details: String?,
+        onCompleted: (AccountDeletionRequest) -> Unit
+    ) {
+        if (_isSubmittingDeletion.value) return
+        _isSubmittingDeletion.value = true
+        val currentOrders = (ordersState.value as? UiState.Success)?.data ?: emptyList()
+        viewModelScope.launch {
+            customerRepository.submitAccountDeletionRequest(
+                reason = reason,
+                customReasonText = customReasonText,
+                details = details,
+                orders = currentOrders
+            ).onSuccess { req ->
+                _isSubmittingDeletion.value = false
+                _events.tryEmit(
+                    if (req.hasPendingOrders) {
+                        "চলমান অর্ডার থাকায় ডেলিভারি শেষে অ্যাকাউন্ট মুছে ফেলার অনুরোধ নির্ধারিত হয়েছে"
+                    } else {
+                        "অ্যাকাউন্ট মুছে ফেলার অনুরোধ ও ডাটা প্রক্রিয়াকরণ সম্পন্ন হয়েছে"
+                    }
+                )
+                onCompleted(req)
+            }.onFailure { err ->
+                _isSubmittingDeletion.value = false
+                _events.tryEmit(err.localizedMessage ?: "অনুরোধ জমা দেওয়া যায়নি")
+            }
+        }
+    }
+
+    fun cancelDeletionRequest(requestId: String) {
+        viewModelScope.launch {
+            customerRepository.cancelAccountDeletionRequest(requestId)
+                .onSuccess { _events.tryEmit("অ্যাকাউন্ট মুছে ফেলার অনুরোধ বাতিল হয়েছে") }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "অনুরোধ বাতিল করা যায়নি") }
         }
     }
 }

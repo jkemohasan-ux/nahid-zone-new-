@@ -17,6 +17,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,6 +35,7 @@ import com.example.domain.model.AppLanguage
 import com.example.domain.model.Category
 import com.example.domain.model.Product
 import com.example.domain.model.StoreSettings
+import com.example.domain.model.UiState
 import com.example.ui.components.EmptyStateView
 import com.example.ui.viewmodel.ProductSortOption
 
@@ -44,6 +47,7 @@ fun SearchScreen(
     sortOption: ProductSortOption,
     onlyInStock: Boolean,
     products: List<Product>,
+    productsState: UiState<List<Product>> = UiState.Success(products),
     language: AppLanguage,
     storeSettings: StoreSettings,
     wishlistedIds: Set<String>,
@@ -54,6 +58,7 @@ fun SearchScreen(
     onProductClick: (Product) -> Unit,
     onToggleWishlist: (Product) -> Unit,
     onAddToCart: (Product) -> Unit,
+    onRetry: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -150,31 +155,56 @@ fun SearchScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(vertical = 12.dp)
         ) {
-            if (products.isEmpty()) {
-                item {
-                    EmptyStateView(
-                        icon = Icons.Filled.SearchOff,
-                        title = if (isBn) "কোনো পণ্য পাওয়া যায়নি" else "No matching products",
-                        subtitle = if (isBn) "অন্য শব্দ বা ক্যাটাগরি দিয়ে আবার চেষ্টা করুন।" else "Try another keyword or clear filters.",
-                        actionLabel = if (isBn) "ফিল্টার রিসেট করুন" else "Reset Filters",
-                        onAction = {
-                            onQueryChange("")
-                            onSelectCategory(null)
-                            onToggleInStock(false)
+            when (productsState) {
+                is UiState.Loading -> {
+                    item {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator()
                         }
-                    )
+                    }
                 }
-            } else {
-                item {
-                    ResponsiveProductGrid(
-                        products = products,
-                        language = language,
-                        wishlistedIds = wishlistedIds,
-                        showWishlist = storeSettings.wishlistEnabled,
-                        onProductClick = onProductClick,
-                        onToggleWishlist = onToggleWishlist,
-                        onAddToCart = onAddToCart
-                    )
+                is UiState.Error -> {
+                    item {
+                        EmptyStateView(
+                            icon = Icons.Filled.SearchOff,
+                            title = if (isBn) "পণ্য লোড করা যায়নি" else "Could not load products",
+                            subtitle = productsState.message,
+                            actionLabel = if (isBn) "আবার চেষ্টা করুন" else "Retry",
+                            onAction = onRetry
+                        )
+                    }
+                }
+                is UiState.Success -> {
+                    if (products.isEmpty()) {
+                        item {
+                            EmptyStateView(
+                                icon = Icons.Filled.SearchOff,
+                                title = if (isBn) "কোনো পণ্য পাওয়া যায়নি" else "No matching products",
+                                subtitle = if (isBn) "অন্য শব্দ বা ক্যাটাগরি দিয়ে আবার চেষ্টা করুন।" else "Try another keyword or clear filters.",
+                                actionLabel = if (isBn) "ফিল্টার রিসেট করুন" else "Reset Filters",
+                                onAction = {
+                                    onQueryChange("")
+                                    onSelectCategory(null)
+                                    onToggleInStock(false)
+                                }
+                            )
+                        }
+                    } else {
+                        item {
+                            ResponsiveProductGrid(
+                                products = products,
+                                language = language,
+                                wishlistedIds = wishlistedIds,
+                                showWishlist = storeSettings.wishlistEnabled,
+                                onProductClick = onProductClick,
+                                onToggleWishlist = onToggleWishlist,
+                                onAddToCart = onAddToCart
+                            )
+                        }
+                    }
                 }
             }
         }

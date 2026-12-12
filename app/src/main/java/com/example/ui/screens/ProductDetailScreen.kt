@@ -141,7 +141,7 @@ fun ProductDetailScreen(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (isBn) "এখনই কিনুন" else "Buy Now",
+                            text = if (isBn) "Order করুন" else "Buy Now",
                             fontWeight = FontWeight.Bold
                         )
                     }

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
@@ -90,6 +91,12 @@ fun ProfileScreen(
     onOpenNotifications: () -> Unit,
     onOpenAdminDashboard: () -> Unit,
     onOpenMasterControl: () -> Unit,
+    onOpenCustomerService: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onOpenAccountInfo: () -> Unit = {},
+    onOpenMessages: () -> Unit = {},
+    onOpenHelpCenter: () -> Unit = {},
+    onOpenPolicies: () -> Unit = {},
     onSignedOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -117,30 +124,47 @@ fun ProfileScreen(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
-                Surface(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable(onClick = onToggleLanguage)
-                        .testTag("profile_language_button"),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(20.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(onClick = onToggleLanguage)
+                            .testTag("profile_language_button"),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(20.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Language,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (isBn) "বাংলা • EN" else "English • বাং",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("profile_settings_icon_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Language,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = if (isBn) "বাংলা • EN" else "English • বাং",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            fontWeight = FontWeight.Bold
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = if (isBn) "সেটিংস" else "Settings",
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -347,6 +371,20 @@ fun ProfileScreen(
                                 onClick = onOpenNotifications,
                                 testTag = "profile_notifications_row"
                             )
+                            ProfileMenuRow(
+                                icon = Icons.Filled.SupportAgent,
+                                title = if (isBn) "কাস্টমার সার্ভিস ও যোগাযোগ" else "Customer Service & Contact",
+                                badgeCount = 0,
+                                onClick = onOpenCustomerService,
+                                testTag = "profile_customer_service_row"
+                            )
+                            ProfileMenuRow(
+                                icon = Icons.Filled.Settings,
+                                title = if (isBn) "সেটিংস ও অ্যাকাউন্ট পরিচালনা" else "Settings & Account Controls",
+                                badgeCount = 0,
+                                onClick = onOpenSettings,
+                                testTag = "profile_settings_row"
+                            )
                         }
                     }
                 }
@@ -373,6 +411,10 @@ fun ProfileScreen(
             // Store Support Card (visible to everyone)
             item {
                 Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenCustomerService)
+                        .testTag("profile_support_card"),
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
                 ) {
@@ -380,19 +422,41 @@ fun ProfileScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.SupportAgent, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isBn) "কাস্টমার সাপোর্ট (${storeSettings.storeNameEn})" else "Customer Support",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "শুধুমাত্র আমাদের নিজস্ব স্টোর",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                             Text(
-                                text = if (isBn) "কাস্টমার সাপোর্ট (${storeSettings.storeNameEn})" else "Customer Support",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
+                                text = if (isBn) "খুলুন →" else "Open →",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (storeSettings.supportPhoneEnabled && storeSettings.supportPhone.isNotBlank()) {
+                            Text(
+                                text = "${if (isBn) "ফোন" else "Phone"}: ${storeSettings.supportPhone}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        if (storeSettings.supportEmail.isNotBlank()) {
+                            Text(
+                                text = "${if (isBn) "ইমেইল" else "Email"}: ${storeSettings.supportEmail}",
+                                style = MaterialTheme.typography.bodySmall
                             )
                         }
                         Text(
-                            text = "${if (isBn) "ফোন" else "Phone"}: ${storeSettings.supportPhone}",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Text(
-                            text = "${if (isBn) "ইমেইল" else "Email"}: ${storeSettings.supportEmail}",
-                            style = MaterialTheme.typography.bodySmall
+                            text = if (isBn) storeSettings.supportHoursBn else storeSettings.supportHoursEn,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = storeSettings.estimatedDeliveryDays,
@@ -400,6 +464,25 @@ fun ProfileScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
+                }
+            }
+
+            // Guest / Everyone Settings & Help Shortcut
+            item {
+                OutlinedButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("profile_guest_settings_button"),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isBn) "সেটিংস, নীতিমালা ও হেল্প সেন্টার" else "Settings, Policies & Help Center",
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }

@@ -1,9 +1,6 @@
 package com.example.ui.components
 
-import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
 import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -65,7 +62,6 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.auth.onGoogleSignInClicked
 import com.google.firebase.auth.FirebaseUser
-import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
 
 fun resolvePresetDrawable(key: String?): Int? = when (key) {
@@ -156,22 +152,6 @@ fun StoreMediaImage(
 }
 
 fun formatBdt(amount: Double): String = "৳${amount.roundToInt()}"
-
-fun compressImageUriToDataUrl(context: Context, uri: Uri, maxDim: Int = 360): String? {
-    return runCatching {
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            val original = BitmapFactory.decodeStream(input) ?: return null
-            val ratio = minOf(maxDim.toFloat() / original.width, maxDim.toFloat() / original.height, 1f)
-            val targetW = (original.width * ratio).roundToInt().coerceAtLeast(1)
-            val targetH = (original.height * ratio).roundToInt().coerceAtLeast(1)
-            val scaled = Bitmap.createScaledBitmap(original, targetW, targetH, true)
-            val baos = ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.JPEG, 72, baos)
-            val encoded = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
-            "data:image/jpeg;base64,$encoded"
-        }
-    }.getOrNull()
-}
 
 @Composable
 fun GoogleSignInButton(
@@ -343,6 +323,95 @@ fun EmptyStateView(
             Spacer(modifier = Modifier.height(4.dp))
             Button(onClick = onAction, shape = RoundedCornerShape(12.dp)) {
                 Text(actionLabel)
+            }
+        }
+    }
+}
+
+@Composable
+fun OfflineWarningBanner(
+    isBn: Boolean,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("offline_warning_banner"),
+        color = MaterialTheme.colorScheme.errorContainer
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isBn) "ইন্টারনেট সংযোগ নেই • অফলাইন মোড" else "No internet connection",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+                Text(
+                    text = if (isBn) "লাইভ পণ্য ও অর্ডার সিঙ্ক করতে Wi-Fi বা মোবাইল ডাটা চালু করুন।" else "Turn on Wi-Fi or mobile data to sync products and orders.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            androidx.compose.material3.TextButton(
+                onClick = onRetry,
+                modifier = Modifier.testTag("offline_retry_button")
+            ) {
+                Text(
+                    text = if (isBn) "রিফ্রেশ" else "Retry",
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun OnlineErrorBanner(
+    message: String,
+    isBn: Boolean,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("online_error_banner"),
+        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            androidx.compose.material3.TextButton(
+                onClick = onRetry,
+                modifier = Modifier.testTag("error_banner_retry_button")
+            ) {
+                Text(
+                    text = if (isBn) "আবার চেষ্টা করুন" else "Retry",
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
             }
         }
     }

@@ -68,6 +68,7 @@ import com.example.domain.model.Product
 import com.example.domain.model.StoreSettings
 import com.example.domain.model.UiState
 import com.example.ui.components.EmptyStateView
+import com.example.ui.components.OnlineErrorBanner
 import com.example.ui.components.ProductCard
 import com.example.ui.components.StoreMediaImage
 import com.example.ui.components.resolveCategoryIcon
@@ -88,6 +89,8 @@ fun HomeScreen(
     cartCount: Int,
     unreadNotificationsCount: Int,
     isOwner: Boolean,
+    settingsError: String? = null,
+    onRetry: () -> Unit = {},
     onSearchClick: () -> Unit,
     onCartClick: () -> Unit,
     onNotificationsClick: () -> Unit,
@@ -151,13 +154,21 @@ fun HomeScreen(
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
                             )
-                            Text(
-                                text = if (isBn) storeSettings.taglineBn else storeSettings.taglineEn,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.85f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Surface(
+                                color = Color.White.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier.testTag("home_own_store_badge")
+                            ) {
+                                Text(
+                                    text = "শুধুমাত্র আমাদের নিজস্ব স্টোর",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
 
@@ -259,6 +270,20 @@ fun HomeScreen(
             contentPadding = PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            val inlineError = settingsError
+                ?: (bannersState as? UiState.Error)?.message
+                ?: (categoriesState as? UiState.Error)?.message
+            if (!inlineError.isNullOrBlank() && productsState !is UiState.Error) {
+                item {
+                    OnlineErrorBanner(
+                        message = inlineError,
+                        isBn = isBn,
+                        onRetry = onRetry,
+                        modifier = Modifier.padding(horizontal = 14.dp).padding(top = 8.dp)
+                    )
+                }
+            }
+
             if (announcements.isNotEmpty()) {
                 item {
                     val topAnn = announcements.first()
@@ -456,7 +481,10 @@ fun HomeScreen(
                             EmptyStateView(
                                 icon = Icons.Filled.Storefront,
                                 title = if (isBn) "পণ্য লোড করা যায়নি" else "Could not load products",
-                                subtitle = productsState.message
+                                subtitle = productsState.message,
+                                actionLabel = if (isBn) "আবার চেষ্টা করুন" else "Retry",
+                                onAction = onRetry,
+                                modifier = Modifier.testTag("home_products_error_view")
                             )
                         }
                     }

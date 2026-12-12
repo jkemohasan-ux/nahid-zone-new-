@@ -384,3 +384,275 @@ test("Orders: customer can create PENDING COD/MFS order & cancel PENDING order, 
     })
   );
 });
+
+test("Custom claims owner auth, StoreSettings contact/AdMob controls, and support_tickets isolation", async () => {
+  const ts = pastDate();
+  const claimedOwnerDb = testEnv
+    .authenticatedContext("custom_claim_owner_uid", {
+      email: "delegated-owner@nahidzone.com",
+      email_verified: true,
+      role: "OWNER",
+    })
+    .firestore();
+
+  await assertSucceeds(
+    claimedOwnerDb.collection("store_settings").doc("public").set({
+      storeNameBn: "নাহিদ জোন",
+      storeNameEn: "NAHID Zone",
+      supportPhone: "+8801712345678",
+      supportPhoneEnabled: true,
+      whatsappNumber: "+8801712345678",
+      whatsappEnabled: true,
+      facebookUrl: "https://facebook.com/nahidzone",
+      facebookEnabled: true,
+      instagramUrl: "https://instagram.com/nahidzone",
+      instagramEnabled: true,
+      supportHoursBn: "সকাল ১০টা - রাত ১০টা",
+      themePreset: "CORAL",
+      themeMode: "SYSTEM",
+      defaultLanguage: "BN",
+      maintenanceMode: false,
+      showBanners: true,
+      showCategories: true,
+      showFlashDeals: true,
+      showFeaturedProducts: true,
+      codEnabled: true,
+      mfsEnabled: true,
+      dhakaDeliveryCharge: 60,
+      outsideDhakaDeliveryCharge: 120,
+      freeDeliveryThreshold: 2000,
+      areaDeliveryCharges: { Chattogram: 100, Sylhet: 110 },
+      adsMasterEnabled: true,
+      bannerAdsEnabled: true,
+      interstitialAdsEnabled: false,
+      admobUseTestAds: true,
+      updatedAt: ts,
+    })
+  );
+
+  // Customer creates a support ticket
+  await assertSucceeds(
+    aliceDb().collection("support_tickets").doc("tkt_1").set({
+      userId: ALICE_UID,
+      customerName: "Alice Rahman",
+      customerEmail: "alice@example.com",
+      customerPhone: "01711111111",
+      category: "ORDER_SUPPORT",
+      orderNumber: "NZ-20261207-1001",
+      subject: "অর্ডার ডেলিভারি সময়",
+      message: "পার্সেল কবে পাব?",
+      status: "OPEN",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Customer cannot self-resolve or spoof adminReply on ticket create/update
+  await assertFails(
+    aliceDb().collection("support_tickets").doc("tkt_bad").set({
+      userId: ALICE_UID,
+      customerName: "Alice Rahman",
+      category: "COMPLAINT_FEEDBACK",
+      subject: "Bad",
+      message: "Hack reply",
+      status: "RESOLVED",
+      adminReply: "Approved",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    aliceDb().collection("support_tickets").doc("tkt_1").update({
+      status: "RESOLVED",
+      adminReply: "Self resolved",
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Another customer cannot read Alice's ticket or list all tickets
+  await assertFails(bobDb().collection("support_tickets").doc("tkt_1").get());
+  await assertFails(bobDb().collection("support_tickets").get());
+
+  // Claimed owner can list, read, reply & resolve ticket
+  await assertSucceeds(claimedOwnerDb.collection("support_tickets").get());
+  await assertSucceeds(
+    claimedOwnerDb.collection("support_tickets").doc("tkt_1").update({
+      userId: ALICE_UID,
+      customerName: "Alice Rahman",
+      customerEmail: "alice@example.com",
+      customerPhone: "01711111111",
+      category: "ORDER_SUPPORT",
+      orderNumber: "NZ-20261207-1001",
+      subject: "অর্ডার ডেলিভারি সময়",
+      message: "পার্সেল কবে পাব?",
+      status: "RESOLVED",
+      adminReply: "আজই কুরিয়ারে পাঠানো হয়েছে।",
+      createdAt: ts,
+      updatedAt: pastDate(300),
+    })
+  );
+});
+
+test("Account details, notification preferences, Help Center, Policies, and Account Deletion Requests security rules", async () => {
+  const ts = pastDate();
+
+  // Customer creates profile with extended fields + updates notification toggles & gender/DOB
+  await assertSucceeds(
+    aliceDb().collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Alice Rahman",
+      email: "alice@example.com",
+      phone: "01711111111",
+      gender: "FEMALE",
+      dateOfBirth: "1999-05-14",
+      preferredLanguage: "BN",
+      notificationsEnabled: true,
+      orderNotificationsEnabled: true,
+      chatNotificationsEnabled: false,
+      promoNotificationsEnabled: false,
+      deletionRequested: false,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Invalid gender fails
+  await assertFails(
+    aliceDb().collection("users").doc(ALICE_UID).update({
+      gender: "INVALID_GENDER",
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Owner notifies Alice with CHAT/SUPPORT type
+  await assertSucceeds(
+    ownerDb().collection("users").doc(ALICE_UID).collection("notifications").doc("notif_chat_1").set({
+      userId: ALICE_UID,
+      titleBn: "নতুন সাপোর্ট বার্তা",
+      titleEn: "New Support Message",
+      bodyBn: "আপনার অর্ডার শিপমেন্ট করা হয়েছে।",
+      type: "CHAT",
+      read: false,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Cross-user notification read denied
+  await assertFails(bobDb().collection("users").doc(ALICE_UID).collection("notifications").get());
+
+  // Help articles & store policies: owner writes, public reads, customers cannot write
+  await assertSucceeds(
+    ownerDb().collection("help_articles").doc("help_1").set({
+      category: "MY_ACCOUNT",
+      titleBn: "কিভাবে অর্ডার করব?",
+      titleEn: "How to order?",
+      bodyBn: "কার্টে যোগ করে অর্ডার করুন।",
+      bodyEn: "Add to cart and checkout.",
+      sortOrder: 1,
+      active: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    aliceDb().collection("help_articles").doc("help_hack").set({
+      category: "MY_ACCOUNT",
+      titleBn: "Hack",
+      bodyBn: "Hack",
+      sortOrder: 1,
+      active: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(testEnv.unauthenticatedContext().firestore().collection("help_articles").get());
+
+  await assertSucceeds(
+    ownerDb().collection("store_policies").doc("PRIVACY_POLICY").set({
+      policyKey: "PRIVACY_POLICY",
+      titleBn: "গোপনীয়তা নীতি",
+      titleEn: "Privacy Policy",
+      bodyBn: "আমরা গ্রাহকের তথ্য সুরক্ষিত রাখি।",
+      bodyEn: "We protect customer privacy.",
+      sortOrder: 2,
+      active: true,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    aliceDb().collection("store_policies").doc("PRIVACY_POLICY").update({
+      policyKey: "PRIVACY_POLICY",
+      titleBn: "Hacked",
+      bodyBn: "Hacked",
+      sortOrder: 2,
+      active: true,
+      updatedAt: pastDate(300),
+    })
+  );
+  await assertSucceeds(testEnv.unauthenticatedContext().firestore().collection("store_policies").get());
+
+  // Account deletion requests: must be confirmed, scoped to user, cannot spoof adminNote, can cancel own scheduled/pending request
+  await assertFails(
+    aliceDb().collection("account_deletion_requests").doc("del_unconfirmed").set({
+      userId: ALICE_UID,
+      customerEmail: "alice@example.com",
+      customerName: "Alice Rahman",
+      reasonCode: "NO_LONGER_USING",
+      reasonText: "No longer using",
+      hasPendingOrders: false,
+      pendingOrdersCount: 0,
+      confirmed: false,
+      dataAnonymized: false,
+      status: "PENDING_REVIEW",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb().collection("account_deletion_requests").doc("del_1").set({
+      userId: ALICE_UID,
+      customerEmail: "alice@example.com",
+      customerName: "Alice Rahman",
+      reasonCode: "PRIVACY_CONCERNS",
+      reasonText: "Privacy & data concerns",
+      hasPendingOrders: true,
+      pendingOrdersCount: 1,
+      pendingOrderNumbers: ["NZ-20261207-1001"],
+      confirmed: true,
+      dataAnonymized: false,
+      status: "SCHEDULED_AFTER_ORDERS",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertFails(bobDb().collection("account_deletion_requests").doc("del_1").get());
+  await assertFails(bobDb().collection("account_deletion_requests").get());
+
+  // Alice can cancel her own scheduled deletion request, but cannot spoof COMPLETED status directly after creation or set adminNote
+  await assertFails(
+    aliceDb().collection("account_deletion_requests").doc("del_1").update({
+      status: "COMPLETED",
+      adminNote: "Spoof",
+      updatedAt: pastDate(400),
+    })
+  );
+  await assertSucceeds(
+    aliceDb().collection("account_deletion_requests").doc("del_1").update({
+      status: "CANCELLED",
+      updatedAt: pastDate(300),
+    })
+  );
+
+  // Owner can list and update deletion requests
+  await assertSucceeds(ownerDb().collection("account_deletion_requests").get());
+  await assertSucceeds(
+    ownerDb().collection("account_deletion_requests").doc("del_1").update({
+      adminNote: "Cancelled by user prior to completion.",
+      updatedAt: pastDate(200),
+    })
+  );
+});
+
